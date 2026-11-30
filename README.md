@@ -28,11 +28,12 @@ not glazed, a material.
 | `azulejeria/shadow` | A sun that goes round and the shadows it casts | Shadow |
 | `azulejeria/loom` | Weaving drafts, setts and the cloth they make | Loom |
 | `azulejeria/knit` | Charted knitting: bands, Fair Isle's two rules, and every stitch as its V | Knit |
+| `azulejeria/stitch` | Embroidery: satin stitch, a cord and a straight stitch, each lit by the angle of its thread | Stitch |
 | `azulejeria/azulejeria.css` | The styles for the panel, the cards, the title and the pad | The parts |
 
 Each module stands alone except `draw`, which paints with the wall's
-brush. `knots`, `groups`, `friezes`, `pieces`, `shadow`, `loom` and `knit`
-draw on any 2D context.
+brush. `knots`, `groups`, `friezes`, `pieces`, `shadow`, `loom`, `knit` and
+`stitch` draw on any 2D context.
 
 ## Built on it
 
@@ -60,6 +61,7 @@ Other worlds on the viewer (`createViewer`):
 [Hitomezashi](https://stepinto.dev/art/hitomezashi.html) (two words stitched as rows and columns),
 [Azulejos de letras](https://stepinto.dev/art/letras.html) (a street-sign typeface, with borders that turn the corner),
 [Mantón de Manila](https://stepinto.dev/art/manton.html) (embroidered silk),
+[Thistle](https://stepinto.dev/art/thistle.html) (thistles embroidered on knitting, a sprig from every seed),
 [Hispania](https://stepinto.dev/art/hispania.html) (Roman pavements) and
 [Leonor](https://stepinto.dev/art/leonor.html) (heraldry from a blazon).
 
@@ -603,6 +605,49 @@ V so that a change of colour has a zigzag edge, with
 **`stitchTile(px)`** laid over for the roundness of the yarn.
 **`paintRib(g, colour, x, y, w, h, px)`** is ribbing for a welt or a
 cuff, and **`fuzzTile(seed, size)`** the halo of the wool.
+
+## Stitch
+
+`azulejeria/stitch` is embroidery by rule. Thread shines where the
+light falls across it and is dull where the light runs along it, so a
+stitch carries the angle its thread lies at and nothing is shaded by
+hand: `lit(dir, light)` is `|sin(dir - light)|`. A design is a list of
+plain objects, three kinds of stitch, and the page that grows it never
+draws.
+
+```js
+import { paintStitch } from 'azulejeria/stitch';
+
+const leaf = [                                   // two halves, stitched either side of the midrib
+  { pts: left,  dir: a + 0.9, col: ['#6fa05a', '#2f5a2c'], face: 1 },
+  { pts: right, dir: a - 0.9, col: ['#6fa05a', '#2f5a2c'], face: 0 },
+  { line: midrib, col: '#3f6a34', w: 0.05 },
+];
+for (const s of leaf) paintStitch(g, s, light, { sheen: 0.7, px: 1 / scale, thread: 0.018 });
+```
+
+A satin stitch is `{ pts, dir, col: [light, dark], face, round }`: a
+polygon, the angle of its thread, and whether it is the lighter face
+(`round` is a shape stitched round and round, lit the same from
+anywhere). A cord is `{ line, col, w, rope }`, and with `rope` it is
+stem stitch, showing the slant of each stitch. A straight stitch is
+`{ th: [x0, y0, x1, y1], dir, col, tip, w }`, one thread that pales to
+`tip` at its far end. Angles are in the context's own space.
+
+**`satin(g, s, light, opts)`**, **`cord`** and **`straight`** paint
+one each, and **`paintStitch`** whichever it is given, returning false
+for anything else (**`kindOf(s)`** says which). `opts` are `sheen` (0
+to 1), `px` (a pixel in the context's units), `thread` (a thread's
+width in them, 0.018 unless told) and `coarse` (the pixel size past
+which no single thread is drawn). **`silhouette(g, s, opts)`** is a
+stitch's outline in the context's own fill and stroke, for casting
+its shadow with `azulejeria/shadow` when the thread stands proud of
+the cloth.
+
+**`lit`**, **`mix(hexA, hexB, t)`**, **`faceOf(s, light)`** (the colour
+a satin shape is filled with) and **`layOf(pts, dir, sp)`** (the
+threads that cover a shape) need no document, and `test/stitch.mjs`
+checks them.
 
 ## Licence
 
