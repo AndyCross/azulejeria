@@ -21,6 +21,7 @@
 //   mountPad(wall);
 
 import { mulberry32, wash, ink, makeDesign, paintDesign, hexA } from './azulejeria.js';
+import { GROUPS } from './groups.js';
 
 export const KINDS = ['line', 'shape', 'dot'];
 export const MAX_POINTS = 96;     // a stroke is simplified until it has no more than this
@@ -263,6 +264,38 @@ export function drawnMotif(key) {
   };
 }
 
+// ------------------------------------------------------- what is kept ---
+// Some repeats keep less of the tile than the drawn half: a wallpaper
+// group with a domain clips every copy to it. `liveParts(repeat)` is
+// the part of the drawn half that reaches the wall, as convex polygons
+// in design coordinates: the domain and its reflection in the diagonal
+// (the design is symmetric there), each cut to the drawn side.
+const HALF = [[0, 0], [1, 0], [1, 1]];
+function underDiagonal(poly) {
+  const out = [], side = ([x, y]) => x - y;
+  for (let i = 0; i < poly.length; i++) {
+    const a = poly[i], b = poly[(i + 1) % poly.length], sa = side(a), sb = side(b);
+    if (sa >= 0) out.push(a);
+    if ((sa > 0 && sb < 0) || (sa < 0 && sb > 0)) {
+      const t = sa / (sa - sb);
+      out.push([a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]);
+    }
+  }
+  return out;
+}
+const areaOf = poly => Math.abs(poly.reduce((s, p, i) => { const q = poly[(i + 1) % poly.length]; return s + p[0] * q[1] - q[0] * p[1]; }, 0)) / 2;
+export function liveParts(repeat) {
+  const grp = GROUPS[repeat], dom = grp && grp.domain;
+  if (!dom) return [HALF];
+  const seen = new Set();
+  return [dom, swap(dom)].map(underDiagonal).filter(p => {
+    const a = areaOf(p);
+    if (p.length < 3 || a < 1e-4) return false;
+    const key = [a, p.reduce((s, q) => s + q[0], 0), p.reduce((s, q) => s + q[1], 0)].map(v => v.toFixed(4)).join();
+    return seen.has(key) ? false : (seen.add(key), true);
+  });
+}
+
 // --------------------------------------------------------------- pad ---
 // mountPad(wall, opts) wires a drawing pad to a wall whose motif is
 // `drawnMotif`. The page provides, inside `#pad`: a canvas `#padCanvas`;
@@ -271,7 +304,8 @@ export function drawnMotif(key) {
 // and `#clear`; and `#padHead` with `#padToggle` to fold it. Anything
 // missing is skipped. The pad shows the square of the design in the
 // wall's own palette, brush and material, with the reflected half
-// dimmed; you draw in the bright half. Every stroke is written to
+// dimmed; you draw in the bright part, which is smaller under a repeat
+// that keeps less of the tile (`liveParts`). Every stroke is written to
 // `wall.state[key]` and the wall repaints, while you draw as well as
 // after. `opts.onEdit(d)` hears each change (to put it in the address,
 // say). Cmd or Ctrl Z undoes. Returns `{ render, undo, clear }`.
@@ -345,12 +379,21 @@ export function mountPad(wall, opts) {
     const view = { ...state, [key]: encodeDrawing(list) };
     const design = makeDesign(state.seed, state.density, state.bands, 1, wall.motifs[state.motif], view);
     paintDesign(g, design, pal, state.hand, 0.012 * state.brush, state.seed * 31 + 17, wall.painters, wall.material, state.brush);
-    // the reflected half, dimmed, and the diagonal
-    g.beginPath(); g.moveTo(0, 0); g.lineTo(1, 1); g.lineTo(0, 1); g.closePath();
-    g.fillStyle = hexA(pal.grout, 0.55); g.fill();
+    // what the repeat does not keep, dimmed: the reflected half, and
+    // under some repeats part of the drawn one
+    const parts = liveParts(state.repeat);
+    const trace = (p, k) => { p.forEach(([x, y], i) => (i ? g.lineTo(x * k, y * k) : g.moveTo(x * k, y * k))); g.closePath(); };
+    g.save();
+    for (const p of parts) { g.beginPath(); g.rect(0, 0, 1, 1); trace(p, 1); g.clip('evenodd'); }
+    g.fillStyle = hexA(pal.grout, 0.55); g.fillRect(0, 0, 1, 1);
     g.restore();
+    g.restore();
+    // its edge: the diagonal, or the outline of the smaller part
     g.setLineDash([3, 4]); g.strokeStyle = hexA(pal.ink, 0.45); g.lineWidth = 1;
-    g.beginPath(); g.moveTo(0, 0); g.lineTo(S, S); g.stroke(); g.setLineDash([]);
+    g.beginPath();
+    if (parts.length === 1 && parts[0] === HALF) { g.moveTo(0, 0); g.lineTo(S, S); }
+    else for (const p of parts) trace(p, S);
+    g.stroke(); g.setLineDash([]);
     // the main corner, where four tiles (or the four quarters) meet
     g.beginPath(); g.arc(0, 0, 4, 0, 6.283); g.fillStyle = hexA(pal.ink, 0.7); g.fill();
     // the stroke under the pen, as drawn
